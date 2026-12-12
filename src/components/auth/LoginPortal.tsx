@@ -61,6 +61,10 @@ export function LoginPortal({
         setLocalError('Jendela login Google ditutup sebelum selesai. Silakan coba lagi.');
       } else if (code === 'auth/popup-blocked') {
         setLocalError('Popup login diblokir oleh browser. Izinkan popup lalu klik Masuk lagi.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setLocalError(
+          `Domain "${window.location.hostname}" belum diizinkan di Firebase Authentication. Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`
+        );
       } else {
         setLocalError('Gagal masuk menggunakan Google. Periksa koneksi internet Anda.');
       }
