@@ -1,0 +1,488 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSignedIn() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedSignedIn() && (
+        request.auth.token.email.lower() == 'yusufardiansyach310822@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStudentOwnerData(data) {
+      return isVerifiedSignedIn()
+        && data.parentEmail is string
+        && data.parentEmail.size() > 0
+        && data.parentEmail == request.auth.token.email.lower();
+    }
+
+    function isParentStudentOwner(studentId) {
+      return isVerifiedSignedIn()
+        && exists(/databases/$(database)/documents/students/$(studentId))
+        && isStudentOwnerData(get(/databases/$(database)/documents/students/$(studentId)).data);
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'brandName', 'tagline', 'city', 'businessWhatsapp', 'highlights', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'brandName', 'tagline', 'city', 'businessWhatsapp', 'highlights', 'createdAt', 'updatedAt'
+        ])
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80
+        && data.tagline is string && data.tagline.size() <= 180
+        && data.city is string && data.city.size() <= 120
+        && data.businessWhatsapp is string && data.businessWhatsapp.size() <= 30
+        && data.highlights is list && data.highlights.size() <= 6
+        && (data.highlights.size() == 0 || (data.highlights[0] is string && data.highlights[0].size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSettings(data) {
+      return data.keys().hasAll([
+          'tutorName', 'bankName', 'accountNumber', 'accountHolder', 'activeStudentId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'tutorName', 'bankName', 'accountNumber', 'accountHolder', 'activeStudentId', 'createdAt', 'updatedAt'
+        ])
+        && data.tutorName is string && data.tutorName.size() >= 1 && data.tutorName.size() <= 100
+        && data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 100
+        && data.accountNumber is string && data.accountNumber.size() >= 1 && data.accountNumber.size() <= 60
+        && data.accountHolder is string && data.accountHolder.size() >= 1 && data.accountHolder.size() <= 100
+        && data.activeStudentId is string && data.activeStudentId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTutorPaymentMap(tp) {
+      return tp is map
+        && tp.keys().hasAll(['tutorName', 'bankName', 'accountNumber', 'accountHolder'])
+        && tp.keys().hasOnly(['tutorName', 'bankName', 'accountNumber', 'accountHolder'])
+        && tp.tutorName is string && tp.tutorName.size() >= 1 && tp.tutorName.size() <= 100
+        && tp.bankName is string && tp.bankName.size() >= 1 && tp.bankName.size() <= 100
+        && tp.accountNumber is string && tp.accountNumber.size() >= 1 && tp.accountNumber.size() <= 60
+        && tp.accountHolder is string && tp.accountHolder.size() >= 1 && tp.accountHolder.size() <= 100;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'name', 'parentEmail', 'subjectLabel', 'parentName', 'schoolOrLevel',
+          'sessionRate', 'hideBillingFromStudent', 'stickers', 'tutorPayment',
+          'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'parentEmail', 'subjectLabel', 'parentName', 'schoolOrLevel',
+          'sessionRate', 'hideBillingFromStudent', 'stickers', 'tutorPayment',
+          'ownerId', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.parentEmail is string && data.parentEmail.size() <= 160
+        && data.subjectLabel is string && data.subjectLabel.size() >= 1 && data.subjectLabel.size() <= 120
+        && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 100
+        && data.schoolOrLevel is string && data.schoolOrLevel.size() <= 120
+        && data.sessionRate is number && data.sessionRate >= 0 && data.sessionRate <= 100000000
+        && data.hideBillingFromStudent is bool
+        && data.stickers is list && data.stickers.size() <= 10
+        && (data.stickers.size() == 0 || (data.stickers[0] is string && data.stickers[0].size() <= 60))
+        && isValidTutorPaymentMap(data.tutorPayment)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchedule(data) {
+      return data.keys().hasAll([
+          'date', 'startTime', 'endTime', 'topic', 'status', 'notes', 'paid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'startTime', 'endTime', 'topic', 'status', 'notes', 'paid', 'createdAt', 'updatedAt'
+        ])
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 20
+        && data.startTime is string && data.startTime.size() >= 1 && data.startTime.size() <= 10
+        && data.endTime is string && data.endTime.size() >= 1 && data.endTime.size() <= 10
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200
+        && data.status is string && data.status in ['Terjadwal', 'Selesai', 'Izin']
+        && data.notes is string && data.notes.size() <= 500
+        && data.paid is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLessonPlan(data) {
+      return data.keys().hasAll([
+          'title', 'targetSessions', 'method', 'indicators', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'targetSessions', 'method', 'indicators', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.targetSessions is number && data.targetSessions >= 1 && data.targetSessions <= 100
+        && data.method is string && data.method.size() <= 300
+        && data.indicators is list && data.indicators.size() <= 30
+        && (data.indicators.size() == 0 || (
+          data.indicators[0] is map
+          && data.indicators[0].keys().hasAll(['id', 'text', 'completed'])
+          && data.indicators[0].keys().hasOnly(['id', 'text', 'completed'])
+          && data.indicators[0].id is string && data.indicators[0].id.size() <= 128
+          && data.indicators[0].text is string && data.indicators[0].text.size() <= 240
+          && data.indicators[0].completed is bool
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournal(data) {
+      return data.keys().hasAll([
+          'scheduleId', 'date', 'time', 'topic', 'understandingScore', 'focusRating',
+          'photoDataUrl', 'materialSummary', 'exercises', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'scheduleId', 'date', 'time', 'topic', 'understandingScore', 'focusRating',
+          'photoDataUrl', 'materialSummary', 'exercises', 'createdAt', 'updatedAt'
+        ])
+        && data.scheduleId is string && data.scheduleId.size() <= 128
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 20
+        && data.time is string && data.time.size() >= 1 && data.time.size() <= 40
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200
+        && data.understandingScore is number && data.understandingScore >= 1 && data.understandingScore <= 100
+        && data.focusRating is number && data.focusRating >= 1 && data.focusRating <= 5
+        && data.photoDataUrl is string && data.photoDataUrl.size() <= 300000
+        && data.materialSummary is string && data.materialSummary.size() >= 1 && data.materialSummary.size() <= 4000
+        && data.exercises is list && data.exercises.size() <= 25
+        && (data.exercises.size() == 0 || (
+          data.exercises[0] is map
+          && data.exercises[0].keys().hasAll(['id', 'question', 'answerKey'])
+          && data.exercises[0].keys().hasOnly(['id', 'question', 'answerKey'])
+          && data.exercises[0].id is string && data.exercises[0].id.size() <= 128
+          && data.exercises[0].question is string && data.exercises[0].question.size() <= 1500
+          && data.exercises[0].answerKey is string && data.exercises[0].answerKey.size() <= 1500
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateNote(data) {
+      return data.keys().hasAll(['journalId', 'teacherNotes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['journalId', 'teacherNotes', 'createdAt', 'updatedAt'])
+        && data.journalId is string && data.journalId.size() >= 1 && data.journalId.size() <= 128
+        && data.teacherNotes is string && data.teacherNotes.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHomework(data) {
+      return data.keys().hasAll(['title', 'description', 'dueDate', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'dueDate', 'completed', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.description is string && data.description.size() <= 1000
+        && data.dueDate is string && data.dueDate.size() <= 20
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvaluation(data) {
+      return data.keys().hasAll([
+          'monthKey', 'discipline', 'comprehension', 'activeness',
+          'strengths', 'improvements', 'nextMonthFocus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'monthKey', 'discipline', 'comprehension', 'activeness',
+          'strengths', 'improvements', 'nextMonthFocus', 'createdAt', 'updatedAt'
+        ])
+        && data.monthKey is string && data.monthKey.size() >= 1 && data.monthKey.size() <= 15
+        && data.discipline is string && data.discipline in ['Sangat Baik', 'Baik', 'Cukup', 'Perlu Pendampingan']
+        && data.comprehension is string && data.comprehension in ['Sangat Baik', 'Baik', 'Cukup', 'Perlu Pendampingan']
+        && data.activeness is string && data.activeness in ['Sangat Baik', 'Baik', 'Cukup', 'Perlu Pendampingan']
+        && data.strengths is string && data.strengths.size() <= 2000
+        && data.improvements is string && data.improvements.size() <= 2000
+        && data.nextMonthFocus is string && data.nextMonthFocus.size() <= 2000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Public Brand Showcase (Non-PII, single document 'public' only)
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'public';
+      allow list: if false;
+      allow create: if isVerifiedSignedIn()
+        && isValidId(configId) && configId == 'public'
+        && isValidSiteConfig(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedSignedIn()
+        && isValidId(configId) && configId == 'public'
+        && isValidSiteConfig(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandName', 'tagline', 'city', 'businessWhatsapp', 'highlights', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // 2. Admin Settings (Bank account master & active student pointer)
+    match /adminSettings/{settingId} {
+      allow get: if isVerifiedSignedIn() && isValidId(settingId) && isAdmin();
+      allow list: if false;
+      allow create: if isVerifiedSignedIn()
+        && isValidId(settingId) && settingId == 'payment'
+        && isValidAdminSettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedSignedIn()
+        && isValidId(settingId) && settingId == 'payment'
+        && isValidAdminSettings(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'tutorName', 'bankName', 'accountNumber', 'accountHolder', 'activeStudentId', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // 3. Admin Allowlist
+    match /admins/{uid} {
+      allow get: if isVerifiedSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedSignedIn()
+        && isValidId(uid)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedSignedIn()
+        && isValidId(uid)
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerifiedSignedIn() && isValidId(uid) && isAdmin();
+    }
+
+    // 4. Students Root Collection (Strictly scoped to Admin or verified parentEmail owner)
+    match /students/{studentId} {
+      allow get: if isVerifiedSignedIn() && isValidId(studentId) && (isStudentOwnerData(existing()) || isAdmin());
+      allow list: if isVerifiedSignedIn() && (isStudentOwnerData(existing()) || isAdmin());
+      allow create: if isVerifiedSignedIn()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedSignedIn()
+        && isValidId(studentId)
+        && isValidStudent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'parentEmail', 'subjectLabel', 'parentName', 'schoolOrLevel',
+          'sessionRate', 'hideBillingFromStudent', 'stickers', 'tutorPayment', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isAdmin();
+
+      // 4a. Schedules Subcollection
+      match /schedules/{scheduleId} {
+        allow get: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(scheduleId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow list: if isVerifiedSignedIn() && isValidId(studentId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow create: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(scheduleId)
+          && isValidSchedule(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/students/$(studentId));
+        allow update: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(scheduleId)
+          && isValidSchedule(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'startTime', 'endTime', 'topic', 'status', 'notes', 'paid', 'updatedAt'
+          ])
+          && isAdmin();
+        allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(scheduleId) && isAdmin();
+      }
+
+      // 4b. Lesson Plans Subcollection
+      match /lessonPlans/{planId} {
+        allow get: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(planId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow list: if isVerifiedSignedIn() && isValidId(studentId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow create: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(planId)
+          && isValidLessonPlan(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/students/$(studentId));
+        allow update: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(planId)
+          && isValidLessonPlan(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'targetSessions', 'method', 'indicators', 'updatedAt'
+          ])
+          && isAdmin();
+        allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(planId) && isAdmin();
+      }
+
+      // 4c. Shared Journals Subcollection (No private teacherNotes)
+      match /journals/{journalId} {
+        allow get: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(journalId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow list: if isVerifiedSignedIn() && isValidId(studentId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow create: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(journalId)
+          && isValidJournal(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/students/$(studentId));
+        allow update: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(journalId)
+          && isValidJournal(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'scheduleId', 'date', 'time', 'topic', 'understandingScore', 'focusRating',
+            'photoDataUrl', 'materialSummary', 'exercises', 'updatedAt'
+          ])
+          && isAdmin();
+        allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(journalId) && isAdmin();
+      }
+
+      // 4d. Admin-Only Private Teacher Notes Subcollection
+      match /privateNotes/{noteId} {
+        allow get: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(noteId) && isAdmin();
+        allow list: if isVerifiedSignedIn() && isValidId(studentId) && isAdmin();
+        allow create: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(noteId)
+          && isValidPrivateNote(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/students/$(studentId));
+        allow update: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(noteId)
+          && isValidPrivateNote(incoming())
+          && incoming().journalId == existing().journalId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['teacherNotes', 'updatedAt'])
+          && isAdmin();
+        allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(noteId) && isAdmin();
+      }
+
+      // 4e. Homework Subcollection (Tiered Update: Admin full vs Student toggle completed)
+      match /homeworks/{homeworkId} {
+        allow get: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(homeworkId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow list: if isVerifiedSignedIn() && isValidId(studentId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow create: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(homeworkId)
+          && isValidHomework(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/students/$(studentId));
+        allow update: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(homeworkId)
+          && isValidHomework(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'dueDate', 'completed', 'updatedAt'
+            ]))
+            || (isParentStudentOwner(studentId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'completed', 'updatedAt'
+            ]))
+          );
+        allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(homeworkId) && isAdmin();
+      }
+
+      // 4f. Monthly Evaluations Subcollection
+      match /evaluations/{monthKey} {
+        allow get: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(monthKey)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow list: if isVerifiedSignedIn() && isValidId(studentId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow create: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(monthKey)
+          && isValidEvaluation(incoming())
+          && incoming().monthKey == monthKey
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isAdmin()
+          && exists(/databases/$(database)/documents/students/$(studentId));
+        allow update: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(monthKey)
+          && isValidEvaluation(incoming())
+          && incoming().monthKey == existing().monthKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'discipline', 'comprehension', 'activeness',
+            'strengths', 'improvements', 'nextMonthFocus', 'updatedAt'
+          ])
+          && isAdmin();
+        allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(monthKey) && isAdmin();
+      }
+    }
+  }
+}

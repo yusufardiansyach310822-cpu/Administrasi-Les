@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Public non-PII branding metadata displayed on the login showcase and printable report header.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tagline": { "type": "string", "minLength": 0, "maxLength": 180 },
+        "city": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "businessWhatsapp": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "highlights": { "type": "array", "description": "Up to 6 short program highlight strings" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandName", "tagline", "city", "businessWhatsapp", "highlights", "createdAt", "updatedAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Admin-only tutor payment configuration and active student pointer.",
+      "type": "object",
+      "properties": {
+        "tutorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "accountNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "accountHolder": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "activeStudentId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tutorName", "bankName", "accountNumber", "accountHolder", "activeStudentId", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Allowlisted administrator account record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "createdAt", "updatedAt"]
+    },
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Student learning profile containing parent email binding, billing preferences, and payment details.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "parentEmail": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "subjectLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "parentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "schoolOrLevel": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "sessionRate": { "type": "number" },
+        "hideBillingFromStudent": { "type": "boolean" },
+        "stickers": { "type": "array", "description": "Up to 10 earned sticker IDs" },
+        "tutorPayment": { "type": "object", "description": "Tutor payment bank snapshot for this student portal" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "parentEmail",
+        "subjectLabel",
+        "parentName",
+        "schoolOrLevel",
+        "sessionRate",
+        "hideBillingFromStudent",
+        "stickers",
+        "tutorPayment",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScheduleItem": {
+      "title": "ScheduleItem",
+      "description": "Tutoring session schedule and billing payment status.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "endTime": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["Terjadwal", "Selesai", "Izin"] },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "paid": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "startTime", "endTime", "topic", "status", "notes", "paid", "createdAt", "updatedAt"]
+    },
+    "LessonPlanTopic": {
+      "title": "LessonPlanTopic",
+      "description": "Curriculum syllabus topic and bounded indicator checklist.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "targetSessions": { "type": "number" },
+        "method": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "indicators": { "type": "array", "description": "Up to 30 indicator objects" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "targetSessions", "method", "indicators", "createdAt", "updatedAt"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Shared lesson summary, comprehension score, photo, and exercises (private teacher notes stored separately).",
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "time": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "understandingScore": { "type": "number" },
+        "focusRating": { "type": "number" },
+        "photoDataUrl": { "type": "string", "minLength": 0, "maxLength": 300000 },
+        "materialSummary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "exercises": { "type": "array", "description": "Up to 25 practice exercises" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "scheduleId",
+        "date",
+        "time",
+        "topic",
+        "understandingScore",
+        "focusRating",
+        "photoDataUrl",
+        "materialSummary",
+        "exercises",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateNote": {
+      "title": "PrivateNote",
+      "description": "Admin-only private teacher evaluation note corresponding to a journal entry.",
+      "type": "object",
+      "properties": {
+        "journalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "teacherNotes": { "type": "string", "minLength": 0, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["journalId", "teacherNotes", "createdAt", "updatedAt"]
+    },
+    "HomeworkItem": {
+      "title": "HomeworkItem",
+      "description": "Independent homework item toggleable by either admin or linked student/parent.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "dueDate": { "type": "string", "minLength": 0, "maxLength": 20 },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "dueDate", "completed", "createdAt", "updatedAt"]
+    },
+    "MonthlyEvaluation": {
+      "title": "MonthlyEvaluation",
+      "description": "Monthly qualitative evaluation report for a student.",
+      "type": "object",
+      "properties": {
+        "monthKey": { "type": "string", "minLength": 1, "maxLength": 15 },
+        "discipline": { "type": "string", "enum": ["Sangat Baik", "Baik", "Cukup", "Perlu Pendampingan"] },
+        "comprehension": { "type": "string", "enum": ["Sangat Baik", "Baik", "Cukup", "Perlu Pendampingan"] },
+        "activeness": { "type": "string", "enum": ["Sangat Baik", "Baik", "Cukup", "Perlu Pendampingan"] },
+        "strengths": { "type": "string", "minLength": 0, "maxLength": 2000 },
+        "improvements": { "type": "string", "minLength": 0, "maxLength": 2000 },
+        "nextMonthFocus": { "type": "string", "minLength": 0, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "monthKey",
+        "discipline",
+        "comprehension",
+        "activeness",
+        "strengths",
+        "improvements",
+        "nextMonthFocus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Public brand showcase document (only configId == 'public' is readable publicly)."
+    },
+    "/adminSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Admin-only tutor payment settings and active student selection."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Additional administrator allowlist documents."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Student profile documents strictly readable by admin or the matching verified parentEmail."
+    },
+    "/students/{studentId}/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ScheduleItem" },
+      "description": "Schedule subcollection gated by parent student access."
+    },
+    "/students/{studentId}/lessonPlans/{planId}": {
+      "schema": { "$ref": "#/entities/LessonPlanTopic" },
+      "description": "Lesson plan subcollection gated by parent student access."
+    },
+    "/students/{studentId}/journals/{journalId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Shared lesson journal entries without private teacher notes."
+    },
+    "/students/{studentId}/privateNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/PrivateNote" },
+      "description": "Admin-only private teacher notes isolated from students and parents."
+    },
+    "/students/{studentId}/homeworks/{homeworkId}": {
+      "schema": { "$ref": "#/entities/HomeworkItem" },
+      "description": "Homework items; admin manages all fields, linked student can toggle completed only."
+    },
+    "/students/{studentId}/evaluations/{monthKey}": {
+      "schema": { "$ref": "#/entities/MonthlyEvaluation" },
+      "description": "Monthly qualitative evaluations gated by parent student access."
+    }
+  }
+}
