@@ -20,6 +20,7 @@ interface LessonPlanViewProps {
   onAddIndicator: (planId: string, text: string) => void;
   onDeleteIndicator: (planId: string, indicatorId: string) => void;
   onDeleteLessonPlan: (planId: string) => void;
+  onCelebrate?: (kind?: 'success' | 'milestone') => void;
 }
 
 export function LessonPlanView({
@@ -30,6 +31,7 @@ export function LessonPlanView({
   onAddIndicator,
   onDeleteIndicator,
   onDeleteLessonPlan,
+  onCelebrate,
 }: LessonPlanViewProps) {
   const isAdmin = role === 'admin';
   const [modalOpen, setModalOpen] = useState(false);
@@ -229,7 +231,17 @@ export function LessonPlanView({
                         {isAdmin ? (
                           <button
                             type="button"
-                            onClick={() => onToggleIndicator(plan.id, ind.id)}
+                            onClick={() => {
+                              const willCompleteTopic =
+                                !ind.completed &&
+                                plan.indicators.every((item) =>
+                                  item.id === ind.id ? true : item.completed
+                                );
+                              onToggleIndicator(plan.id, ind.id);
+                              if (willCompleteTopic) {
+                                onCelebrate?.('milestone');
+                              }
+                            }}
                             className="flex items-start gap-2.5 text-left flex-1 min-w-0 py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded"
                           >
                             {ind.completed ? (

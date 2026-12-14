@@ -20,6 +20,10 @@ import {
   Copy,
   ArrowRight,
   RefreshCw,
+  Star,
+  MessageSquareHeart,
+  Send,
+  CheckCheck,
 } from 'lucide-react';
 import {
   HomeworkItem,
@@ -31,6 +35,7 @@ import {
 } from '../../types/tutoring';
 import {
   calculateCurriculumProgress,
+  calculateStudentStars,
   formatDateId,
   formatMonthYearId,
   formatRupiah,
@@ -43,6 +48,7 @@ import { KalenderLesCard } from '../widgets/KalenderLesCard';
 
 interface DashboardJadwalViewProps {
   role: UserRole;
+  currentUid: string;
   student: StudentProfile;
   allStudents: StudentProfile[];
   selectedMonthKey: string;
@@ -55,6 +61,9 @@ interface DashboardJadwalViewProps {
   onToggleHomework: (homeworkId: string) => void;
   onDeleteHomework: (homeworkId: string) => void;
   onToggleSticker: (stickerId: string) => void;
+  onSendParentMessage: (messageText: string) => Promise<void>;
+  onMarkParentMessageRead: (messageId: string) => Promise<void>;
+  onDeleteParentMessage: (messageId: string) => Promise<void>;
   onNavigateTab: (tab: 'pembiayaan' | 'game-belajar' | 'papan-tulis') => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -77,6 +86,7 @@ const STICKER_CATALOG = [
 
 export function DashboardJadwalView({
   role,
+  currentUid,
   student,
   allStudents,
   selectedMonthKey,
@@ -89,6 +99,9 @@ export function DashboardJadwalView({
   onToggleHomework,
   onDeleteHomework,
   onToggleSticker,
+  onSendParentMessage,
+  onMarkParentMessageRead,
+  onDeleteParentMessage,
   onNavigateTab,
   onNotify,
 }: DashboardJadwalViewProps) {
@@ -99,6 +112,8 @@ export function DashboardJadwalView({
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addHwModalOpen, setAddHwModalOpen] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(0);
+  const [messageDraft, setMessageDraft] = useState('');
+  const [sendingMsg, setSendingMsg] = useState(false);
 
   const [date, setDate] = useState(() => getTodayDateStr());
   const [startTime, setStartTime] = useState('16:00');
@@ -272,6 +287,26 @@ export function DashboardJadwalView({
     }
   };
 
+  const starStats = useMemo(() => calculateStudentStars(student), [student]);
+  const parentMessages = student.parentMessages || [];
+  const unreadParentMsgCount = useMemo(
+    () => parentMessages.filter((m) => m.senderRole === 'student' && !m.isRead).length,
+    [parentMessages]
+  );
+
+  const handleSubmitParentMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = messageDraft.trim();
+    if (!clean || sendingMsg) return;
+    setSendingMsg(true);
+    try {
+      await onSendParentMessage(clean);
+      setMessageDraft('');
+    } finally {
+      setSendingMsg(false);
+    }
+  };
+
   const homeworks = student.homeworks || [];
   const activeStickers = student.stickers || [];
   const initials = student.name
@@ -398,6 +433,52 @@ export function DashboardJadwalView({
               })}
             </div>
           )}
+        </div>
+
+        {/* Tabungan Bintang & Level Anak */}
+        <div className="relative z-10 mt-4 pt-3.5 border-t border-white/15 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-xs">
+              <Star className="w-5 h-5 fill-slate-950" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-extrabold text-white tabular-nums">
+                  {starStats.totalStars} Bintang ⭐
+                </span>
+                <span aria-hidden="true" className="text-emerald-200/60">·</span>
+                <span className="text-xs sm:text-sm font-bold text-amber-300">
+                  Level: {starStats.levelTitle}
+                </span>
+              </div>
+              <p className="text-[11px] sm:text-xs text-emerald-50/85 tabular-nums mt-0.5">
+                {starStats.journalStars} fokus les + {starStats.homeworkBonus} bonus PR + {starStats.stickerBonus} stiker apresiasi
+              </p>
+            </div>
+          </div>
+
+          <div className="w-full md:w-64 shrink-0 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-50/90 tabular-nums">
+              <span>
+                {starStats.nextLevelTitle
+                  ? `${starStats.starsToNext} ⭐ lagi ke ${starStats.nextLevelTitle}`
+                  : 'Level Tertinggi Tercapai!'}
+              </span>
+              <span>{starStats.progressPercent}%</span>
+            </div>
+            <div
+              className="h-2 w-full rounded-full bg-white/20 overflow-hidden"
+              role="progressbar"
+              aria-valuenow={starStats.progressPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className="h-full rounded-full bg-amber-400 transition-all duration-300"
+                style={{ width: `${starStats.progressPercent}%` }}
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -895,6 +976,145 @@ export function DashboardJadwalView({
           </div>
         </section>
       </div>
+
+      {/* Kotak Titip Pesan Orang Tua <-> Guru */}
+      <section className="no-print rounded-2xl bg-white border border-emerald-100 shadow-sm overflow-hidden">
+        <div className="px-5 py-4 bg-gradient-to-r from-emerald-50/70 via-white to-sky-50/50 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-[#0F766E] flex items-center justify-center shrink-0">
+              <MessageSquareHeart className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">
+                  Kotak Titip Pesan Orang Tua &amp; Guru
+                </h2>
+                {isAdmin && unreadParentMsgCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold tabular-nums">
+                    {unreadParentMsgCount} baru
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                {isAdmin
+                  ? `Catatan singkat dari wali ${student.name} (misal izin terlambat, titip PR sekolah, atau balasan guru).`
+                  : 'Sampaikan catatan singkat ke guru (misal izin jadwal, fokus ujian sekolah, atau pertanyaan PR).'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <form onSubmit={handleSubmitParentMessage} className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              maxLength={500}
+              value={messageDraft}
+              onChange={(e) => setMessageDraft(e.target.value)}
+              placeholder={
+                isAdmin
+                  ? `Tulis balasan atau catatan singkat untuk orang tua ${student.name}...`
+                  : 'Tulis titip pesan singkat untuk guru les...'
+              }
+              className="flex-1 min-w-0 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400"
+            />
+            <button
+              type="submit"
+              disabled={!messageDraft.trim() || sendingMsg}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <Send className="w-4 h-4 shrink-0" />
+              <span>{sendingMsg ? 'Mengirim...' : 'Kirim Pesan'}</span>
+            </button>
+          </form>
+
+          {parentMessages.length === 0 ? (
+            <p className="text-xs sm:text-sm text-slate-500 py-3 text-center">
+              Belum ada titip pesan antara orang tua dan guru untuk siswa ini.
+            </p>
+          ) : (
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              {parentMessages.map((msg) => {
+                const isFromAdmin = msg.senderRole === 'admin';
+                const canDelete = isAdmin || msg.authorUid === currentUid;
+                const formattedTime = msg.createdAt
+                  ? new Date(msg.createdAt).toLocaleString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : 'Baru saja';
+
+                return (
+                  <div
+                    key={msg.id}
+                    className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 ${
+                      isFromAdmin
+                        ? 'bg-emerald-50/50 border-emerald-200/80'
+                        : !msg.isRead
+                          ? 'bg-amber-50/70 border-amber-300'
+                          : 'bg-slate-50/70 border-slate-200'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span
+                          className={`font-bold ${
+                            isFromAdmin ? 'text-[#0F766E]' : 'text-slate-900'
+                          }`}
+                        >
+                          {msg.senderName}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-300">·</span>
+                        <span className="text-slate-500 tabular-nums">{formattedTime}</span>
+                        {!isFromAdmin && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300">·</span>
+                            <span
+                              className={`font-semibold ${
+                                msg.isRead ? 'text-[#0F766E]' : 'text-amber-700'
+                              }`}
+                            >
+                              {msg.isRead ? 'Sudah dibaca Guru' : 'Menunggu dibaca Guru'}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-sm text-slate-800 leading-relaxed break-words">
+                        {msg.message}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isAdmin && !isFromAdmin && !msg.isRead && (
+                        <button
+                          type="button"
+                          onClick={() => onMarkParentMessageRead(msg.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 hover:bg-emerald-50 text-[#0F766E] text-xs font-semibold whitespace-nowrap"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>Tandai Dibaca</span>
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteParentMessage(msg.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          aria-label="Hapus pesan"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Modal Tambah Jadwal (Admin) */}
       {isAdmin && (

@@ -28,6 +28,7 @@ import {
   generateId,
   getTodayDateStr,
 } from '../../utils/helpers';
+import { StudyToolsBar } from '../widgets/StudyToolsBar';
 
 interface JurnalLesViewProps {
   role: UserRole;
@@ -697,7 +698,8 @@ export function JurnalLesView({
                 </h2>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <StudyToolsBar compactOnDark onNotify={onNotify} />
                 {focusViewEntry.exercises.length > 0 && (
                   <button
                     type="button"

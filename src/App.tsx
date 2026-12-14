@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { MotionConfig, motion } from 'motion/react';
 import { Sparkles, UserPlus, Database } from 'lucide-react';
@@ -13,6 +13,7 @@ import {
   LessonPlanTopic,
   MonthlyEvaluation,
   NavTab,
+  ParentMessage,
   ScheduleItem,
   ScheduleStatus,
   StudentProfile,
@@ -23,15 +24,18 @@ import {
   checkIsUserAdmin,
   createHomeworkInFirestore,
   createJournalInFirestore,
+  createParentMessageInFirestore,
   createStudentInFirestore,
   deleteHomeworkInFirestore,
   deleteJournalInFirestore,
   deleteLessonPlanInFirestore,
+  deleteParentMessageInFirestore,
   deleteScheduleInFirestore,
   deleteStudentInFirestore,
   fetchPublicBrandProfile,
   loadAdminWorkspace,
   loadStudentWorkspaceByEmail,
+  markParentMessageReadInFirestore,
   saveAdminSettingsToFirestore,
   saveBrandProfileToFirestore,
   saveEvaluationInFirestore,
@@ -43,6 +47,7 @@ import {
   updateStudentInFirestore,
 } from './services/tutoringFirestore';
 import { generateId, getTodayDateStr } from './utils/helpers';
+import { playGentleChime } from './utils/celebration';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { LoginPortal } from './components/auth/LoginPortal';
 import { AppShell } from './components/layout/AppShell';
@@ -56,6 +61,8 @@ import { PembiayaanRekapView } from './components/views/PembiayaanRekapView';
 import { PengaturanAdminView } from './components/views/PengaturanAdminView';
 import { AddStudentModal } from './components/modals/AddStudentModal';
 import { ResetConfirmModal } from './components/modals/ResetConfirmModal';
+import { WelcomePopupModal } from './components/modals/WelcomePopupModal';
+import { CelebrationBurst } from './components/ui/CelebrationBurst';
 import { ToastContainer, ToastItem, ToastType } from './components/ui/ToastContainer';
 
 function createEmptyWorkspace(brandProfile: BrandProfile): TutoringAppData {
@@ -93,6 +100,9 @@ function TutoringAppContent() {
 
   const [addStudentOpen, setAddStudentOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const shownWelcomeUidRef = useRef<string | null>(null);
+  const [celebrationKey, setCelebrationKey] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   if (fatalError) {
@@ -109,6 +119,11 @@ function TutoringAppContent() {
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const triggerCelebration = useCallback((kind: 'success' | 'milestone' = 'success') => {
+    setCelebrationKey((k) => k + 1);
+    playGentleChime(kind);
   }, []);
 
   // Load public branding for LoginPortal
@@ -135,6 +150,8 @@ function TutoringAppContent() {
       setUnlinkedUser(null);
 
       if (!user) {
+        shownWelcomeUidRef.current = null;
+        setWelcomeOpen(false);
         setFirebaseUser(null);
         setSession(null);
         setAppData(createEmptyWorkspace(publicBrand));
@@ -170,6 +187,10 @@ function TutoringAppContent() {
             username: user.email,
             displayName: user.displayName || 'Admin Guru',
           });
+          if (shownWelcomeUidRef.current !== user.uid) {
+            shownWelcomeUidRef.current = user.uid;
+            setWelcomeOpen(true);
+          }
         } else {
           const studentWorkspace = await loadStudentWorkspaceByEmail(user.email);
           if (!studentWorkspace || studentWorkspace.students.length === 0) {
@@ -190,6 +211,10 @@ function TutoringAppContent() {
               displayName: firstStudent.name,
               studentId: firstStudent.id,
             });
+            if (shownWelcomeUidRef.current !== user.uid) {
+              shownWelcomeUidRef.current = user.uid;
+              setWelcomeOpen(true);
+            }
           }
         }
       } catch (err) {
@@ -204,6 +229,8 @@ function TutoringAppContent() {
   }, []);
 
   const handleLogout = async () => {
+    shownWelcomeUidRef.current = null;
+    setWelcomeOpen(false);
     await signOutFirebase();
     setSession(null);
     setUnlinkedUser(null);
@@ -530,7 +557,12 @@ function TutoringAppContent() {
 
     try {
       await toggleHomeworkCompletedInFirestore(activeStudent.id, homeworkId, nextCompleted);
-      notify('Status tugas PR diperbarui.');
+      if (nextCompleted) {
+        triggerCelebration('success');
+        notify('MasyaAllah, tugas PR selesai! (+2 ⭐ Tabungan Bintang)');
+      } else {
+        notify('Status tugas PR diperbarui.');
+      }
     } catch {
       notify('Gagal menyimpan status PR ke Firestore.', 'error');
     }
@@ -742,6 +774,70 @@ function TutoringAppContent() {
     }
   };
 
+  // Parent <-> Tutor Messages
+  const handleSendParentMessage = async (messageText: string) => {
+    if (!session || !activeStudent) return;
+    const newMsg: ParentMessage = {
+      id: generateId('msg'),
+      senderName:
+        session.role === 'admin'
+          ? appData.tutorPayment.tutorName || session.displayName
+          : activeStudent.parentName || session.displayName,
+      senderRole: session.role,
+      authorUid: session.uid,
+      message: messageText.trim(),
+      isRead: session.role === 'admin',
+      createdAt: new Date().toISOString(),
+    };
+
+    updateActiveStudentLocal((s) => ({
+      ...s,
+      parentMessages: [newMsg, ...(s.parentMessages || [])],
+    }));
+
+    try {
+      await createParentMessageInFirestore(activeStudent.id, newMsg);
+      notify('Pesan berhasil dikirim.');
+    } catch {
+      updateActiveStudentLocal((s) => ({
+        ...s,
+        parentMessages: (s.parentMessages || []).filter((m) => m.id !== newMsg.id),
+      }));
+      notify('Gagal mengirim pesan ke Cloud Firestore.', 'error');
+    }
+  };
+
+  const handleMarkParentMessageRead = async (messageId: string) => {
+    if (!session || session.role !== 'admin' || !activeStudent) return;
+    updateActiveStudentLocal((s) => ({
+      ...s,
+      parentMessages: (s.parentMessages || []).map((m) =>
+        m.id === messageId ? { ...m, isRead: true } : m
+      ),
+    }));
+    try {
+      await markParentMessageReadInFirestore(activeStudent.id, messageId);
+    } catch {
+      notify('Gagal menandai pesan sudah dibaca.', 'error');
+    }
+  };
+
+  const handleDeleteParentMessage = async (messageId: string) => {
+    if (!session || !activeStudent) return;
+    const prevMessages = activeStudent.parentMessages || [];
+    updateActiveStudentLocal((s) => ({
+      ...s,
+      parentMessages: (s.parentMessages || []).filter((m) => m.id !== messageId),
+    }));
+    try {
+      await deleteParentMessageInFirestore(activeStudent.id, messageId);
+      notify('Pesan dihapus.', 'info');
+    } catch {
+      updateActiveStudentLocal((s) => ({ ...s, parentMessages: prevMessages }));
+      notify('Gagal menghapus pesan.', 'error');
+    }
+  };
+
   // Attach whiteboard snapshot into a new journal draft
   const handleAttachWhiteboardToJournal = (
     compressedDataUrl: string,
@@ -858,6 +954,7 @@ function TutoringAppContent() {
               {activeTab === 'dashboard' && (
                 <DashboardJadwalView
                   role={session.role}
+                  currentUid={session.uid}
                   student={activeStudent}
                   allStudents={appData.students}
                   selectedMonthKey={selectedMonthKey}
@@ -870,6 +967,9 @@ function TutoringAppContent() {
                   onToggleHomework={handleToggleHomework}
                   onDeleteHomework={handleDeleteHomework}
                   onToggleSticker={handleToggleSticker}
+                  onSendParentMessage={handleSendParentMessage}
+                  onMarkParentMessageRead={handleMarkParentMessageRead}
+                  onDeleteParentMessage={handleDeleteParentMessage}
                   onNavigateTab={(tab) => setActiveTab(tab)}
                   onNotify={notify}
                 />
@@ -884,6 +984,7 @@ function TutoringAppContent() {
                   onAddIndicator={handleAddIndicator}
                   onDeleteIndicator={handleDeleteIndicator}
                   onDeleteLessonPlan={handleDeleteLessonPlan}
+                  onCelebrate={triggerCelebration}
                 />
               )}
 
@@ -910,7 +1011,10 @@ function TutoringAppContent() {
               )}
 
               {activeTab === 'game-belajar' && (
-                <GameBelajarView subjectLabel={activeStudent.subjectLabel} />
+                <GameBelajarView
+                  subjectLabel={activeStudent.subjectLabel}
+                  onCelebrate={triggerCelebration}
+                />
               )}
 
               {activeTab === 'raport' && (
@@ -974,6 +1078,17 @@ function TutoringAppContent() {
         </>
       )}
 
+      <WelcomePopupModal
+        open={welcomeOpen}
+        role={session.role}
+        displayName={session.displayName}
+        brandName={brandProfile.brandName}
+        activeStudent={activeStudent}
+        allStudents={appData.students}
+        onClose={() => setWelcomeOpen(false)}
+      />
+
+      <CelebrationBurst burstKey={celebrationKey} />
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </MotionConfig>
   );

@@ -6,11 +6,13 @@ import {
   Save,
   Wallet,
   CreditCard,
+  HeartHandshake,
 } from 'lucide-react';
 import { StudentProfile, TutorPaymentInfo, UserRole } from '../../types/tutoring';
 import {
   MONTH_NAMES_ID,
   buildBillingWhatsAppMessage,
+  buildPaidReceiptWhatsAppMessage,
   formatDateId,
   formatMonthYearId,
   formatRupiah,
@@ -121,6 +123,21 @@ export function PembiayaanRekapView({
     }
   };
 
+  const handleCopyPaidReceiptWA = async () => {
+    const text = buildPaidReceiptWhatsAppMessage(
+      student,
+      selectedMonthKey,
+      completedSessions,
+      tutorPayment
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify('Tanda terima ucapan Jazakumullahu Khairan berhasil disalin.', 'success');
+    } catch {
+      onNotify('Gagal menyalin tanda terima ke clipboard.', 'error');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header & Period Filter */}
@@ -221,6 +238,34 @@ export function PembiayaanRekapView({
           </p>
         </div>
       </div>
+
+      {/* Jazakumullahu Khairan Paid Appreciation Card */}
+      {summary.totalCount > 0 && summary.unpaidCount === 0 && (
+        <section className="rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-amber-50/60 border border-emerald-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-[#0F766E] text-amber-300 flex items-center justify-center shrink-0 shadow-xs">
+              <HeartHandshake className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Jazakumullahu Khairan · Pembayaran Bulan {formatMonthYearId(selectedMonthKey)} Sudah Lunas
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed tabular-nums">
+                Terima kasih atas kepercayaan Bapak/Ibu {student.parentName}. Seluruh {summary.paidCount} sesi belajar ({formatRupiah(summary.paidAmount)}) telah dilunasi — semoga ilmunya berkah dan bermanfaat.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCopyPaidReceiptWA}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-emerald-200 hover:bg-emerald-50 text-[#0F766E] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 shadow-xs"
+          >
+            <Copy className="w-3.5 h-3.5 shrink-0" />
+            <span>Salin Tanda Terima WA</span>
+          </button>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Session Billing Table */}

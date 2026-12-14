@@ -222,3 +222,89 @@ export function buildBillingWhatsAppMessage(
     `Hormat saya, ${tutorPayment.tutorName}`,
   ].join('\n');
 }
+
+export function calculateStudentStars(student: StudentProfile): {
+  totalStars: number;
+  journalStars: number;
+  homeworkBonus: number;
+  stickerBonus: number;
+  levelTitle: string;
+  nextLevelTitle: string | null;
+  starsToNext: number;
+  progressPercent: number;
+} {
+  const journalStars = (student.journals || []).reduce(
+    (sum, j) => sum + Math.max(0, Number(j.focusRating) || 0),
+    0
+  );
+  const homeworkBonus =
+    (student.homeworks || []).filter((hw) => hw.completed).length * 2;
+  const stickerBonus = (student.stickers || []).length * 3;
+  const totalStars = journalStars + homeworkBonus + stickerBonus;
+
+  if (totalStars < 10) {
+    return {
+      totalStars,
+      journalStars,
+      homeworkBonus,
+      stickerBonus,
+      levelTitle: 'Penuntut Ilmu Pemula',
+      nextLevelTitle: 'Bintang Rajin',
+      starsToNext: 10 - totalStars,
+      progressPercent: Math.round((totalStars / 10) * 100),
+    };
+  }
+  if (totalStars < 25) {
+    return {
+      totalStars,
+      journalStars,
+      homeworkBonus,
+      stickerBonus,
+      levelTitle: 'Bintang Rajin',
+      nextLevelTitle: 'Pejuang Cerdas',
+      starsToNext: 25 - totalStars,
+      progressPercent: Math.round(((totalStars - 10) / 15) * 100),
+    };
+  }
+  if (totalStars < 50) {
+    return {
+      totalStars,
+      journalStars,
+      homeworkBonus,
+      stickerBonus,
+      levelTitle: 'Pejuang Cerdas',
+      nextLevelTitle: 'Juara Teladan',
+      starsToNext: 50 - totalStars,
+      progressPercent: Math.round(((totalStars - 25) / 25) * 100),
+    };
+  }
+  return {
+    totalStars,
+    journalStars,
+    homeworkBonus,
+    stickerBonus,
+    levelTitle: 'Juara Teladan',
+    nextLevelTitle: null,
+    starsToNext: 0,
+    progressPercent: 100,
+  };
+}
+
+export function buildPaidReceiptWhatsAppMessage(
+  student: StudentProfile,
+  monthKey: string,
+  completedSessions: ScheduleItem[],
+  tutorPayment: TutorPaymentInfo
+): string {
+  const totalAmount = completedSessions.length * student.sessionRate;
+  return [
+    `Jazakumullahu Khairan / Terima kasih Bapak/Ibu ${student.parentName},`,
+    `Pembayaran les privat ananda *${student.name}* (${student.subjectLabel}) periode *${formatMonthYearId(monthKey)}* telah diterima & dinyatakan *LUNAS*.`,
+    ``,
+    `Jumlah Pertemuan: ${completedSessions.length} sesi`,
+    `Total Terbayar: ${formatRupiah(totalAmount)}`,
+    `Rekening Tujuan: ${tutorPayment.bankName} — ${tutorPayment.accountNumber} (${tutorPayment.accountHolder})`,
+    ``,
+    `Semoga ilmunya berkah dan bermanfaat. Salam hangat, ${tutorPayment.tutorName}.`,
+  ].join('\n');
+}

@@ -141,6 +141,7 @@ function loadGameRecords(): GameRecords {
 
 interface GameBelajarViewProps {
   subjectLabel?: string;
+  onCelebrate?: (kind?: 'success' | 'milestone') => void;
 }
 
 function getRecommendedGameConfig(subjectLabel?: string): {
@@ -161,7 +162,7 @@ function getRecommendedGameConfig(subjectLabel?: string): {
   return { game: 'hitung', deck: 'matematika', label: 'Hitung Cepat 60s' };
 }
 
-export function GameBelajarView({ subjectLabel }: GameBelajarViewProps) {
+export function GameBelajarView({ subjectLabel, onCelebrate }: GameBelajarViewProps) {
   const recommended = getRecommendedGameConfig(subjectLabel);
   const [activeGame, setActiveGame] = useState<'hitung' | 'memory'>(recommended.game);
   const [records, setRecords] = useState<GameRecords>(() => loadGameRecords());
@@ -194,6 +195,9 @@ export function GameBelajarView({ subjectLabel }: GameBelajarViewProps) {
           ...prev,
           mathBest: { ...prev.mathBest, [mathMode]: score },
         }));
+        onCelebrate?.('milestone');
+      } else if (score > 0) {
+        onCelebrate?.('success');
       }
       return;
     }
@@ -288,6 +292,7 @@ export function GameBelajarView({ subjectLabel }: GameBelajarViewProps) {
               memoryBestMoves: { ...prev.memoryBestMoves, [deckKey]: finalMoves },
             }));
           }
+          onCelebrate?.('milestone');
         }
       } else {
         setLockBoard(true);

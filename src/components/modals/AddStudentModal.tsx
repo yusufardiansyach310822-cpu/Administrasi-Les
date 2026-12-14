@@ -95,18 +95,18 @@ export function AddStudentModal({ open, onClose, onAdd }: AddStudentModalProps) 
 
         <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
           <label className="block text-xs font-semibold text-[#0F766E]">
-            Email Google (Gmail) Siswa / Orang Tua
+            Email Google (Gmail) Siswa / Orang Tua <span className="font-normal text-slate-500">(Opsional — boleh dikosongkan dulu)</span>
           </label>
           <input
             type="email"
             maxLength={160}
             value={parentEmail}
             onChange={(e) => setParentEmail(e.target.value)}
-            placeholder="contoh.ortu@gmail.com"
+            placeholder="Kosongkan jika ingin diisi belakangan (misal: ortu@gmail.com)"
             className="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]"
           />
           <p className="text-[11px] text-slate-600">
-            Saat siswa atau orang tua masuk dengan tombol &ldquo;Masuk dengan Google&rdquo; menggunakan email ini, mereka otomatis diarahkan ke profil ini saja.
+            Anda bisa membuat profil siswa dulu tanpa email, lalu menautkan Gmail orang tua kapan saja lewat menu Pengaturan &amp; Akun → Edit Profil &amp; Email.
           </p>
         </div>
 

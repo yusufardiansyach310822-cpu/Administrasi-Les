@@ -239,6 +239,22 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidParentMessage(data) {
+      return data.keys().hasAll([
+          'senderName', 'senderRole', 'authorUid', 'message', 'isRead', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'senderName', 'senderRole', 'authorUid', 'message', 'isRead', 'createdAt', 'updatedAt'
+        ])
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && data.senderRole is string && data.senderRole in ['student', 'admin']
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.isRead is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // 1. Public Brand Showcase (Non-PII, single document 'public' only)
@@ -482,6 +498,42 @@ service cloud.firestore {
           ])
           && isAdmin();
         allow delete: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(monthKey) && isAdmin();
+      }
+
+      // 4g. Parent-to-Tutor Quick Messages Subcollection
+      match /parentMessages/{messageId} {
+        allow get: if isVerifiedSignedIn() && isValidId(studentId) && isValidId(messageId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow list: if isVerifiedSignedIn() && isValidId(studentId)
+          && (isParentStudentOwner(studentId) || isAdmin());
+        allow create: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(messageId)
+          && isValidParentMessage(incoming())
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/students/$(studentId))
+          && (
+            (isAdmin() && incoming().senderRole == 'admin')
+            || (isParentStudentOwner(studentId) && incoming().senderRole == 'student' && incoming().isRead == false)
+          );
+        allow update: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(messageId)
+          && isValidParentMessage(incoming())
+          && incoming().authorUid == existing().authorUid
+          && incoming().senderRole == existing().senderRole
+          && incoming().senderName == existing().senderName
+          && incoming().message == existing().message
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt'])
+          && isAdmin();
+        allow delete: if isVerifiedSignedIn()
+          && isValidId(studentId) && isValidId(messageId)
+          && (
+            isAdmin()
+            || (isParentStudentOwner(studentId) && existing().authorUid == request.auth.uid)
+          );
       }
     }
   }

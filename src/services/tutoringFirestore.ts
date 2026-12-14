@@ -27,6 +27,7 @@ import {
   LessonIndicator,
   LessonPlanTopic,
   MonthlyEvaluation,
+  ParentMessage,
   PracticeExercise,
   ScheduleItem,
   ScheduleStatus,
@@ -73,6 +74,8 @@ export const FIELD_LIMITS = {
   HW_DESC: 1000,
   MONTH_KEY: 15,
   EVAL_TEXT: 2000,
+  SENDER_NAME: 100,
+  PARENT_MESSAGE: 500,
 } as const;
 
 const VALID_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
@@ -284,7 +287,7 @@ async function hydrateStudentSubcollections(
 ): Promise<StudentProfile> {
   const basePath = `students/${studentId}`;
 
-  const [schSnap, lpSnap, jrnSnap, hwSnap, evalSnap, notesSnap] = await Promise.all([
+  const [schSnap, lpSnap, jrnSnap, hwSnap, evalSnap, msgSnap, notesSnap] = await Promise.all([
     getDocs(query(collection(db, basePath, 'schedules'), limit(200))).catch((err) =>
       handleFirestoreError(err, OperationType.LIST, `${basePath}/schedules`)
     ),
@@ -299,6 +302,9 @@ async function hydrateStudentSubcollections(
     ),
     getDocs(query(collection(db, basePath, 'evaluations'), limit(36))).catch((err) =>
       handleFirestoreError(err, OperationType.LIST, `${basePath}/evaluations`)
+    ),
+    getDocs(query(collection(db, basePath, 'parentMessages'), limit(50))).catch((err) =>
+      handleFirestoreError(err, OperationType.LIST, `${basePath}/parentMessages`)
     ),
     includePrivateNotes
       ? getDocs(query(collection(db, basePath, 'privateNotes'), limit(100))).catch((err) =>
@@ -395,6 +401,22 @@ async function hydrateStudentSubcollections(
     };
   }
 
+  const parentMessages: ParentMessage[] = msgSnap.docs
+    .map((d) => {
+      const data = d.data();
+      const rawCreated = data.createdAt as { toDate?: () => Date } | undefined;
+      return {
+        id: d.id,
+        senderName: String(data.senderName || 'Orang Tua'),
+        senderRole: data.senderRole === 'admin' ? ('admin' as const) : ('student' as const),
+        authorUid: String(data.authorUid || ''),
+        message: String(data.message || ''),
+        isRead: Boolean(data.isRead),
+        createdAt: rawCreated?.toDate ? rawCreated.toDate().toISOString() : '',
+      };
+    })
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
   return {
     id: studentId,
     name: String(baseData.name || 'Siswa'),
@@ -410,6 +432,7 @@ async function hydrateStudentSubcollections(
     journals,
     homeworks,
     evaluations,
+    parentMessages,
   };
 }
 
@@ -671,6 +694,9 @@ export async function deleteStudentInFirestore(
     for (const monthKey of Object.keys(student.evaluations || {})) {
       batch.delete(doc(db, 'students', id, 'evaluations', monthKey));
     }
+    for (const pm of student.parentMessages || []) {
+      batch.delete(doc(db, 'students', id, 'parentMessages', pm.id));
+    }
     batch.delete(doc(db, 'students', id));
     await batch.commit();
 
@@ -898,6 +924,60 @@ export async function saveEvaluationInFirestore(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// --- Parent-to-Tutor Quick Messages CRUD ---
+export async function createParentMessageInFirestore(
+  studentId: string,
+  msg: ParentMessage
+): Promise<void> {
+  const sid = sanitizeId(studentId, 'student');
+  const mid = sanitizeId(msg.id, 'msg');
+  const path = `students/${sid}/parentMessages/${mid}`;
+  try {
+    await setDoc(doc(db, 'students', sid, 'parentMessages', mid), {
+      senderName: clampStr(msg.senderName, FIELD_LIMITS.SENDER_NAME, 'Orang Tua / Wali'),
+      senderRole: msg.senderRole === 'admin' ? 'admin' : 'student',
+      authorUid: sanitizeId(msg.authorUid, 'uid'),
+      message: clampStr(msg.message, FIELD_LIMITS.PARENT_MESSAGE, 'Pesan baru'),
+      isRead: msg.senderRole === 'admin' ? true : false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function markParentMessageReadInFirestore(
+  studentId: string,
+  messageId: string
+): Promise<void> {
+  const sid = sanitizeId(studentId, 'student');
+  const mid = sanitizeId(messageId, 'msg');
+  const path = `students/${sid}/parentMessages/${mid}`;
+  try {
+    await updateDoc(doc(db, 'students', sid, 'parentMessages', mid), {
+      isRead: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteParentMessageInFirestore(
+  studentId: string,
+  messageId: string
+): Promise<void> {
+  const sid = sanitizeId(studentId, 'student');
+  const mid = sanitizeId(messageId, 'msg');
+  const path = `students/${sid}/parentMessages/${mid}`;
+  try {
+    await deleteDoc(doc(db, 'students', sid, 'parentMessages', mid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

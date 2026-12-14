@@ -77,6 +77,16 @@ export interface MonthlyEvaluation {
   nextMonthFocus: string;
 }
 
+export interface ParentMessage {
+  id: string;
+  senderName: string;
+  senderRole: UserRole;
+  authorUid: string;
+  message: string;
+  isRead: boolean;
+  createdAt?: string;
+}
+
 export interface StudentProfile {
   id: string;
   name: string;
@@ -93,6 +103,7 @@ export interface StudentProfile {
   journals: JournalEntry[];
   homeworks: HomeworkItem[];
   evaluations: Record<string, MonthlyEvaluation>;
+  parentMessages?: ParentMessage[];
 }
 
 export interface TutorPaymentInfo {

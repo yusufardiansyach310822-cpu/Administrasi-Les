@@ -189,6 +189,29 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ParentMessage": {
+      "title": "ParentMessage",
+      "description": "Quick pre-session message from linked parent/student to tutor or tutor reply.",
+      "type": "object",
+      "properties": {
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["student", "admin"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderName",
+        "senderRole",
+        "authorUid",
+        "message",
+        "isRead",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -231,6 +254,10 @@
     "/students/{studentId}/evaluations/{monthKey}": {
       "schema": { "$ref": "#/entities/MonthlyEvaluation" },
       "description": "Monthly qualitative evaluations gated by parent student access."
+    },
+    "/students/{studentId}/parentMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ParentMessage" },
+      "description": "Parent-to-tutor quick notes subcollection; parent/student can send & delete own, admin can read, mark isRead, reply, or delete."
     }
   }
 }

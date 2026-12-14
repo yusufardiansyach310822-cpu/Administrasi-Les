@@ -14,6 +14,7 @@ import {
   Crosshair,
 } from 'lucide-react';
 import { StudentProfile, UserRole } from '../../types/tutoring';
+import { StudyToolsBar } from '../widgets/StudyToolsBar';
 
 interface PapanTulisViewProps {
   role: UserRole;
@@ -377,6 +378,9 @@ export function PapanTulisView({
           )}
         </div>
       </div>
+
+      {/* Study Prayer & Session Countdown Timer */}
+      <StudyToolsBar onNotify={onNotify} />
 
       {/* Whiteboard Toolbar */}
       <div className="no-print rounded-2xl bg-white border border-emerald-100 shadow-sm p-4 space-y-3">
