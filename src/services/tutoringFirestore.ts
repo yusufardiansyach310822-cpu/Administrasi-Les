@@ -498,7 +498,7 @@ export async function loadStudentWorkspaceByEmail(
     const q = query(
       collection(db, 'students'),
       where('parentEmail', '==', cleanEmail),
-      limit(5)
+      limit(12)
     );
     const snap = await getDocs(q);
     matchedDocs = snap.docs;
@@ -612,6 +612,7 @@ export async function createStudentInFirestore(
     schoolOrLevel: string;
     sessionRate: number;
     hideBillingFromStudent: boolean;
+    initialSchedules?: ScheduleItem[];
   },
   tutorPayment: TutorPaymentInfo
 ): Promise<StudentProfile> {
@@ -621,6 +622,7 @@ export async function createStudentInFirestore(
   );
   const docPayload = sanitizeStudentPayload(payload, tutorPayment);
   const path = `students/${id}`;
+  const cleanInitialSchedules: ScheduleItem[] = [];
 
   try {
     await setDoc(doc(db, 'students', id), {
@@ -629,6 +631,23 @@ export async function createStudentInFirestore(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+
+    const rawSchedules = (payload.initialSchedules || []).slice(0, 48);
+    if (rawSchedules.length > 0) {
+      const batch = writeBatch(db);
+      for (const sch of rawSchedules) {
+        const schId = sanitizeId(sch.id, 'sch');
+        const sp = sanitizeSchedulePayload(sch);
+        batch.set(doc(db, 'students', id, 'schedules', schId), {
+          ...sp,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        cleanInitialSchedules.push({ id: schId, ...sp });
+      }
+      await batch.commit();
+    }
+
     await saveAdminSettingsToFirestore(tutorPayment, id);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -644,7 +663,7 @@ export async function createStudentInFirestore(
     sessionRate: docPayload.sessionRate,
     hideBillingFromStudent: docPayload.hideBillingFromStudent,
     stickers: docPayload.stickers,
-    schedules: [],
+    schedules: cleanInitialSchedules,
     lessonPlans: [],
     journals: [],
     homeworks: [],
@@ -733,6 +752,53 @@ export async function saveScheduleInFirestore(
     }
   } catch (error) {
     handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function saveSchedulesBatchInFirestore(
+  studentId: string,
+  schedules: ScheduleItem[]
+): Promise<void> {
+  if (schedules.length === 0) return;
+  const sid = sanitizeId(studentId, 'student');
+  const path = `students/${sid}/schedules`;
+  try {
+    const batch = writeBatch(db);
+    for (const sch of schedules.slice(0, 48)) {
+      const schId = sanitizeId(sch.id, 'sch');
+      const payload = sanitizeSchedulePayload(sch);
+      batch.set(doc(db, 'students', sid, 'schedules', schId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function markSchedulesPaidBatchInFirestore(
+  studentId: string,
+  schedules: ScheduleItem[]
+): Promise<void> {
+  if (schedules.length === 0) return;
+  const sid = sanitizeId(studentId, 'student');
+  const path = `students/${sid}/schedules`;
+  try {
+    const batch = writeBatch(db);
+    for (const sch of schedules.slice(0, 50)) {
+      const schId = sanitizeId(sch.id, 'sch');
+      const payload = sanitizeSchedulePayload(sch);
+      batch.update(doc(db, 'students', sid, 'schedules', schId), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

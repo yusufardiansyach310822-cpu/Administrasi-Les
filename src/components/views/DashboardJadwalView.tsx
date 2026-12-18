@@ -39,7 +39,9 @@ import {
   formatDateId,
   formatMonthYearId,
   formatRupiah,
+  formatShortDateId,
   generateId,
+  generateRecurringScheduleItems,
   getMonthKey,
   getTodayDateStr,
 } from '../../utils/helpers';
@@ -54,6 +56,7 @@ interface DashboardJadwalViewProps {
   selectedMonthKey: string;
   onChangeMonthKey: (monthKey: string) => void;
   onAddSchedule: (item: ScheduleItem) => void;
+  onAddSchedulesBatch: (items: ScheduleItem[]) => void;
   onUpdateScheduleStatus: (scheduleId: string, status: ScheduleStatus) => void;
   onDeleteSchedule: (scheduleId: string) => void;
   onGoToJournalWithPrefill: (prefill: JournalPrefill) => void;
@@ -92,6 +95,7 @@ export function DashboardJadwalView({
   selectedMonthKey,
   onChangeMonthKey,
   onAddSchedule,
+  onAddSchedulesBatch,
   onUpdateScheduleStatus,
   onDeleteSchedule,
   onGoToJournalWithPrefill,
@@ -120,6 +124,9 @@ export function DashboardJadwalView({
   const [endTime, setEndTime] = useState('17:30');
   const [topic, setTopic] = useState('');
   const [status, setStatus] = useState<ScheduleStatus>('Terjadwal');
+  const [scheduleMode, setScheduleMode] = useState<'single' | 'recurring'>('single');
+  const [recurringDays, setRecurringDays] = useState<number[]>([5]);
+  const [recurringWeeks, setRecurringWeeks] = useState<number>(4);
 
   const [hwTitle, setHwTitle] = useState('');
   const [hwDesc, setHwDesc] = useState('');
@@ -227,14 +234,36 @@ export function DashboardJadwalView({
     return map;
   }, [student.journals]);
 
+  const recurringPreview = useMemo(() => {
+    if (scheduleMode !== 'recurring' || recurringDays.length === 0) return [];
+    return generateRecurringScheduleItems({
+      daysOfWeek: recurringDays,
+      startDate: date,
+      weeksCount: recurringWeeks,
+      startTime,
+      endTime,
+      topic: topic.trim() || `Pertemuan Rutin ${student.subjectLabel}`,
+    });
+  }, [scheduleMode, recurringDays, date, recurringWeeks, startTime, endTime, topic, student.subjectLabel]);
+
   const handleQuickAddOnDate = (dateStr: string) => {
     setDate(dateStr);
+    setScheduleMode('single');
     setStatus('Terjadwal');
     setAddModalOpen(true);
   };
 
   const handleCreateSchedule = (e: React.FormEvent) => {
     e.preventDefault();
+    if (scheduleMode === 'recurring') {
+      if (recurringPreview.length === 0) return;
+      onAddSchedulesBatch(recurringPreview);
+      setTopic('');
+      setScheduleMode('single');
+      setAddModalOpen(false);
+      return;
+    }
+
     if (!date || !startTime || !endTime || !topic.trim()) return;
 
     onAddSchedule({
@@ -1125,10 +1154,94 @@ export function DashboardJadwalView({
           subtitle={`Penjadwalan untuk ${student.name} (${student.subjectLabel})`}
         >
           <form onSubmit={handleCreateSchedule} className="space-y-4">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setScheduleMode('single')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors ${
+                  scheduleMode === 'single'
+                    ? 'bg-white text-[#0F766E] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Jadwal Sekali
+              </button>
+              <button
+                type="button"
+                onClick={() => setScheduleMode('recurring')}
+                className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors ${
+                  scheduleMode === 'recurring'
+                    ? 'bg-white text-[#0F766E] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Rutin Mingguan (Otomatis)
+              </button>
+            </div>
+
+            {scheduleMode === 'recurring' && (
+              <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 space-y-3">
+                <div>
+                  <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Pilih Hari Rutin Setiap Pekan
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { day: 1, short: 'Sen' },
+                      { day: 2, short: 'Sel' },
+                      { day: 3, short: 'Rab' },
+                      { day: 4, short: 'Kam' },
+                      { day: 5, short: 'Jum' },
+                      { day: 6, short: 'Sab' },
+                      { day: 0, short: 'Min' },
+                    ].map((wb) => {
+                      const active = recurringDays.includes(wb.day);
+                      return (
+                        <button
+                          key={wb.day}
+                          type="button"
+                          onClick={() =>
+                            setRecurringDays((prev) =>
+                              prev.includes(wb.day)
+                                ? prev.filter((d) => d !== wb.day)
+                                : [...prev, wb.day]
+                            )
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                            active
+                              ? 'bg-[#0F766E] border-[#0F766E] text-white'
+                              : 'bg-white border-slate-300 text-slate-700'
+                          }`}
+                        >
+                          {wb.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Jumlah Pekan Otomatis
+                  </label>
+                  <select
+                    value={recurringWeeks}
+                    onChange={(e) => setRecurringWeeks(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900"
+                  >
+                    <option value={4}>4 Pekan (1 Bulan)</option>
+                    <option value={8}>8 Pekan (2 Bulan)</option>
+                    <option value={12}>12 Pekan (3 Bulan)</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                  Tanggal <span className="text-rose-600">*</span>
+                  {scheduleMode === 'recurring' ? 'Mulai Tanggal' : 'Tanggal'}{' '}
+                  <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="date"
@@ -1168,32 +1281,53 @@ export function DashboardJadwalView({
 
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Topik / Materi Bahasan <span className="text-rose-600">*</span>
+                Topik / Materi Bahasan {scheduleMode === 'single' && <span className="text-rose-600">*</span>}
               </label>
               <input
                 type="text"
-                required
+                required={scheduleMode === 'single'}
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                placeholder="Contoh: Teorema Pythagoras & Latihan Soal Segitiga"
+                placeholder={
+                  scheduleMode === 'recurring'
+                    ? `Opsional (default: Pertemuan Rutin ${student.subjectLabel})`
+                    : 'Contoh: Teorema Pythagoras & Latihan Soal Segitiga'
+                }
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Status Sesi
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as ScheduleStatus)}
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
-              >
-                <option value="Terjadwal">Terjadwal</option>
-                <option value="Selesai">Selesai</option>
-                <option value="Izin">Izin</option>
-              </select>
-            </div>
+            {scheduleMode === 'single' ? (
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                  Status Sesi
+                </label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as ScheduleStatus)}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900"
+                >
+                  <option value="Terjadwal">Terjadwal</option>
+                  <option value="Selesai">Selesai</option>
+                  <option value="Izin">Izin</option>
+                </select>
+              </div>
+            ) : (
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-[#064E3B]">
+                {recurringPreview.length === 0 ? (
+                  <span>Pilih minimal 1 hari di atas untuk membuat tanggal otomatis.</span>
+                ) : (
+                  <span>
+                    Siap membuat <strong className="tabular-nums">{recurringPreview.length} tanggal</strong>:{' '}
+                    {recurringPreview
+                      .slice(0, 5)
+                      .map((s) => formatShortDateId(s.date))
+                      .join(', ')}
+                    {recurringPreview.length > 5 ? `, +${recurringPreview.length - 5} lainnya` : ''}.
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
               <button
@@ -1205,9 +1339,12 @@ export function DashboardJadwalView({
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg"
+                disabled={scheduleMode === 'recurring' && recurringPreview.length === 0}
+                className="px-5 py-2 text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 rounded-lg"
               >
-                Simpan Jadwal
+                {scheduleMode === 'recurring'
+                  ? `Buat ${recurringPreview.length} Jadwal`
+                  : 'Simpan Jadwal'}
               </button>
             </div>
           </form>

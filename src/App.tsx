@@ -36,11 +36,13 @@ import {
   loadAdminWorkspace,
   loadStudentWorkspaceByEmail,
   markParentMessageReadInFirestore,
+  markSchedulesPaidBatchInFirestore,
   saveAdminSettingsToFirestore,
   saveBrandProfileToFirestore,
   saveEvaluationInFirestore,
   saveLessonPlanInFirestore,
   saveScheduleInFirestore,
+  saveSchedulesBatchInFirestore,
   seedSampleDataToFirestore,
   syncFullWorkspaceToFirestore,
   toggleHomeworkCompletedInFirestore,
@@ -59,7 +61,7 @@ import { GameBelajarView } from './components/views/GameBelajarView';
 import { RaportEvaluasiView } from './components/views/RaportEvaluasiView';
 import { PembiayaanRekapView } from './components/views/PembiayaanRekapView';
 import { PengaturanAdminView } from './components/views/PengaturanAdminView';
-import { AddStudentModal } from './components/modals/AddStudentModal';
+import { AddStudentModal, AddStudentPrefill } from './components/modals/AddStudentModal';
 import { ResetConfirmModal } from './components/modals/ResetConfirmModal';
 import { WelcomePopupModal } from './components/modals/WelcomePopupModal';
 import { CelebrationBurst } from './components/ui/CelebrationBurst';
@@ -99,6 +101,7 @@ function TutoringAppContent() {
   const [journalPrefill, setJournalPrefill] = useState<JournalPrefill | null>(null);
 
   const [addStudentOpen, setAddStudentOpen] = useState(false);
+  const [addStudentPrefill, setAddStudentPrefill] = useState<AddStudentPrefill | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const shownWelcomeUidRef = useRef<string | null>(null);
@@ -300,6 +303,22 @@ function TutoringAppContent() {
     }
   };
 
+  const openAddStudentEmpty = () => {
+    setAddStudentPrefill(null);
+    setAddStudentOpen(true);
+  };
+
+  const openAddSubjectForStudent = (st: StudentProfile) => {
+    setAddStudentPrefill({
+      name: st.name,
+      parentEmail: st.parentEmail,
+      parentName: st.parentName,
+      schoolOrLevel: st.schoolOrLevel,
+      sessionRate: st.sessionRate,
+    });
+    setAddStudentOpen(true);
+  };
+
   const handleAddStudent = async (payload: {
     name: string;
     parentEmail: string;
@@ -308,6 +327,7 @@ function TutoringAppContent() {
     schoolOrLevel: string;
     sessionRate: number;
     hideBillingFromStudent: boolean;
+    initialSchedules: ScheduleItem[];
   }): Promise<boolean> => {
     if (!session || session.role !== 'admin') return false;
     try {
@@ -321,7 +341,13 @@ function TutoringAppContent() {
         activeStudentId: created.id,
         students: [...prev.students, created],
       }));
-      notify(`Profil siswa "${created.name}" berhasil disimpan ke Cloud.`);
+      if (created.schedules.length > 0) {
+        notify(
+          `Profil "${created.name}" & ${created.schedules.length} jadwal rutin berhasil disimpan ke Cloud.`
+        );
+      } else {
+        notify(`Profil siswa "${created.name}" berhasil disimpan ke Cloud.`);
+      }
       return true;
     } catch {
       notify('Gagal menambahkan profil siswa ke Firestore.', 'error');
@@ -467,6 +493,20 @@ function TutoringAppContent() {
       notify('Jadwal les baru berhasil disimpan ke Cloud.');
     } catch {
       notify('Gagal menyimpan jadwal baru ke Firestore.', 'error');
+    }
+  };
+
+  const handleAddSchedulesBatch = async (items: ScheduleItem[]) => {
+    if (!activeStudent || items.length === 0) return;
+    updateActiveStudentLocal((s) => ({
+      ...s,
+      schedules: [...s.schedules, ...items],
+    }));
+    try {
+      await saveSchedulesBatchInFirestore(activeStudent.id, items);
+      notify(`${items.length} jadwal rutin berhasil dibuat di kalender.`);
+    } catch {
+      notify('Gagal menyimpan jadwal rutin ke Firestore.', 'error');
     }
   };
 
@@ -774,6 +814,36 @@ function TutoringAppContent() {
     }
   };
 
+  const handleMarkSessionsPaidBatch = async (
+    studentId: string,
+    scheduleIds: string[],
+    paid: boolean
+  ) => {
+    const targetStudent = appData.students.find((s) => s.id === studentId);
+    if (!targetStudent || scheduleIds.length === 0) return;
+    const idSet = new Set(scheduleIds);
+    const updatedSchedules = targetStudent.schedules.map((sch) =>
+      idSet.has(sch.id) ? { ...sch, paid } : sch
+    );
+    const changedItems = updatedSchedules.filter((sch) => idSet.has(sch.id));
+
+    setAppData((prev) => ({
+      ...prev,
+      students: prev.students.map((s) =>
+        s.id === studentId ? { ...s, schedules: updatedSchedules } : s
+      ),
+    }));
+
+    try {
+      await markSchedulesPaidBatchInFirestore(studentId, changedItems);
+      notify(
+        `${changedItems.length} pertemuan ditandai ${paid ? 'Lunas' : 'Belum Lunas'}.`
+      );
+    } catch {
+      notify('Gagal memperbarui status pembayaran massal.', 'error');
+    }
+  };
+
   // Parent <-> Tutor Messages
   const handleSendParentMessage = async (messageText: string) => {
     if (!session || !activeStudent) return;
@@ -887,7 +957,7 @@ function TutoringAppContent() {
         students={appData.students}
         activeStudent={activeStudent}
         onSelectStudent={handleSelectStudent}
-        onOpenAddStudent={() => setAddStudentOpen(true)}
+        onOpenAddStudent={openAddStudentEmpty}
         onBackupJson={handleBackupJson}
         onRestoreJson={handleRestoreJson}
         onOpenResetConfirm={() => setResetConfirmOpen(true)}
@@ -905,7 +975,8 @@ function TutoringAppContent() {
                 adminEmail={session.email || BOOTSTRAPPED_ADMIN_EMAIL}
                 brandProfile={brandProfile}
                 students={appData.students}
-                onOpenAddStudent={() => setAddStudentOpen(true)}
+                onOpenAddStudent={openAddStudentEmpty}
+                onOpenAddSubjectForStudent={openAddSubjectForStudent}
                 onUpdateBrandProfile={handleUpdateBrandProfile}
                 onUpdateStudentAccount={handleUpdateStudentAccount}
                 onDeleteStudent={handleDeleteStudent}
@@ -929,7 +1000,7 @@ function TutoringAppContent() {
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setAddStudentOpen(true)}
+                    onClick={openAddStudentEmpty}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#0F766E] to-[#0D9488] hover:from-[#115E59] hover:to-[#0F766E] text-white text-sm font-bold shadow-sm transition-all"
                   >
                     <UserPlus className="w-4 h-4" />
@@ -960,6 +1031,7 @@ function TutoringAppContent() {
                   selectedMonthKey={selectedMonthKey}
                   onChangeMonthKey={setSelectedMonthKey}
                   onAddSchedule={handleAddSchedule}
+                  onAddSchedulesBatch={handleAddSchedulesBatch}
                   onUpdateScheduleStatus={handleUpdateScheduleStatus}
                   onDeleteSchedule={handleDeleteSchedule}
                   onGoToJournalWithPrefill={handleGoToJournalWithPrefill}
@@ -1034,11 +1106,14 @@ function TutoringAppContent() {
                   <PembiayaanRekapView
                     role={session.role}
                     student={activeStudent}
+                    allStudents={appData.students}
                     tutorPayment={appData.tutorPayment}
                     selectedMonthKey={selectedMonthKey}
                     onChangeMonthKey={setSelectedMonthKey}
+                    onSelectStudent={handleSelectStudent}
                     onUpdateBillingSettings={handleUpdateBillingSettings}
                     onToggleSessionPaid={handleToggleSessionPaid}
+                    onMarkSessionsPaidBatch={handleMarkSessionsPaidBatch}
                     onNotify={notify}
                   />
                 )}
@@ -1048,7 +1123,8 @@ function TutoringAppContent() {
                   adminEmail={session.email || BOOTSTRAPPED_ADMIN_EMAIL}
                   brandProfile={brandProfile}
                   students={appData.students}
-                  onOpenAddStudent={() => setAddStudentOpen(true)}
+                  onOpenAddStudent={openAddStudentEmpty}
+                  onOpenAddSubjectForStudent={openAddSubjectForStudent}
                   onUpdateBrandProfile={handleUpdateBrandProfile}
                   onUpdateStudentAccount={handleUpdateStudentAccount}
                   onDeleteStudent={handleDeleteStudent}
@@ -1066,7 +1142,11 @@ function TutoringAppContent() {
         <>
           <AddStudentModal
             open={addStudentOpen}
-            onClose={() => setAddStudentOpen(false)}
+            prefill={addStudentPrefill}
+            onClose={() => {
+              setAddStudentOpen(false);
+              setAddStudentPrefill(null);
+            }}
             onAdd={handleAddStudent}
           />
 

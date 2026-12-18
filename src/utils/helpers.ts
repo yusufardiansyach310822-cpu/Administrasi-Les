@@ -59,6 +59,50 @@ export function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
+export function formatThousandsId(amount: number): string {
+  const num = Math.max(0, Math.round(Number(amount) || 0));
+  return num.toLocaleString('id-ID');
+}
+
+export function generateRecurringScheduleItems(params: {
+  daysOfWeek: number[];
+  startDate: string;
+  weeksCount: number;
+  startTime: string;
+  endTime: string;
+  topic: string;
+}): ScheduleItem[] {
+  const { daysOfWeek, startDate, weeksCount, startTime, endTime, topic } = params;
+  if (!daysOfWeek.length || !startDate) return [];
+  const parts = startDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return [];
+
+  const [year, month, day] = parts;
+  const safeWeeks = Math.min(16, Math.max(1, Math.round(weeksCount) || 4));
+  const totalDays = safeWeeks * 7;
+  const daySet = new Set(daysOfWeek);
+  const items: ScheduleItem[] = [];
+
+  for (let offset = 0; offset < totalDays && items.length < 48; offset += 1) {
+    const d = new Date(year, month - 1, day + offset);
+    if (daySet.has(d.getDay())) {
+      const yStr = String(d.getFullYear());
+      const mStr = String(d.getMonth() + 1).padStart(2, '0');
+      const dStr = String(d.getDate()).padStart(2, '0');
+      items.push({
+        id: generateId('sch'),
+        date: `${yStr}-${mStr}-${dStr}`,
+        startTime: startTime || '16:00',
+        endTime: endTime || '17:30',
+        topic: topic.trim() || 'Pertemuan Les Privat',
+        status: 'Terjadwal',
+        paid: false,
+      });
+    }
+  }
+  return items;
+}
+
 export function formatDateId(dateStr: string, withDay = true): string {
   if (!dateStr) return '-';
   const parts = dateStr.split('-').map(Number);

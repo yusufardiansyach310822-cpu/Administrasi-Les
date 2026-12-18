@@ -180,6 +180,12 @@ export function WelcomePopupModal({
                   </p>
                 </div>
               )}
+
+              {allStudents.length > 1 && (
+                <p className="text-xs text-slate-500 text-center pt-1">
+                  Akun ini terhubung dengan <strong className="text-slate-700">{allStudents.length} mata pelajaran</strong> — gunakan pilihan di bagian atas untuk berganti mapel.
+                </p>
+              )}
             </div>
           )}
 

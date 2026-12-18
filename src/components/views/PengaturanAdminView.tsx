@@ -14,17 +14,20 @@ import {
   Save,
   Mail,
   EyeOff,
+  BookPlus,
 } from 'lucide-react';
 import { BrandProfile, StudentProfile } from '../../types/tutoring';
 import { DEFAULT_BRAND_PROFILE } from '../../data/seedData';
 import { formatRupiah } from '../../utils/helpers';
 import { Modal } from '../ui/Modal';
+import { RupiahInput } from '../ui/RupiahInput';
 
 interface PengaturanAdminViewProps {
   adminEmail: string;
   brandProfile: BrandProfile;
   students: StudentProfile[];
   onOpenAddStudent: () => void;
+  onOpenAddSubjectForStudent: (student: StudentProfile) => void;
   onUpdateBrandProfile: (profile: BrandProfile) => void;
   onUpdateStudentAccount: (
     studentId: string,
@@ -49,6 +52,7 @@ export function PengaturanAdminView({
   brandProfile,
   students,
   onOpenAddStudent,
+  onOpenAddSubjectForStudent,
   onUpdateBrandProfile,
   onUpdateStudentAccount,
   onDeleteStudent,
@@ -82,7 +86,7 @@ export function PengaturanAdminView({
   const [editSubject, setEditSubject] = useState('');
   const [editParent, setEditParent] = useState('');
   const [editSchool, setEditSchool] = useState('');
-  const [editRate, setEditRate] = useState('100000');
+  const [editRate, setEditRate] = useState<number>(100000);
   const [editHideBilling, setEditHideBilling] = useState(false);
   const [savingStudent, setSavingStudent] = useState(false);
 
@@ -110,7 +114,7 @@ export function PengaturanAdminView({
     setEditSubject(student.subjectLabel);
     setEditParent(student.parentName);
     setEditSchool(student.schoolOrLevel);
-    setEditRate(String(student.sessionRate));
+    setEditRate(Math.max(0, Number(student.sessionRate) || 0));
     setEditHideBilling(Boolean(student.hideBillingFromStudent));
   };
 
@@ -299,7 +303,7 @@ export function PengaturanAdminView({
                 Daftar Profil Siswa &amp; Tautan Gmail ({students.length})
               </h2>
               <p className="text-xs text-slate-500">
-                Setiap siswa atau orang tua hanya dapat membuka datanya sendiri saat login dengan Gmail yang terdaftar di bawah.
+                Jika 1 anak ikut 2 mapel (misal Matematika &amp; Mengaji), klik &ldquo;+ Mapel&rdquo; agar kedua mapel memakai Gmail orang tua yang sama.
               </p>
             </div>
           </div>
@@ -357,7 +361,16 @@ export function PengaturanAdminView({
                       {formatRupiah(st.sessionRate)}
                     </td>
                     <td className="py-4 px-5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-2">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenAddSubjectForStudent(st)}
+                          title={`Tambah mapel baru untuk ${st.name}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50/70 hover:bg-sky-100 text-sky-800 text-xs font-semibold transition-colors"
+                        >
+                          <BookPlus className="w-3.5 h-3.5" />
+                          <span>+ Mapel</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditModal(st)}
@@ -546,16 +559,12 @@ export function PengaturanAdminView({
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Tarif Per Sesi (Rp)
+              Tarif Per Sesi
             </label>
-            <input
-              type="number"
-              min={0}
-              max={100000000}
-              step={5000}
+            <RupiahInput
               value={editRate}
-              onChange={(e) => setEditRate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono tabular-nums text-slate-900"
+              onChange={setEditRate}
+              placeholder="Contoh: 112.000"
             />
           </div>
 

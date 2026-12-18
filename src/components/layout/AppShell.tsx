@@ -220,11 +220,11 @@ export function AppShell({
                 <GraduationCap className="w-4 h-4" />
               </div>
 
-              {isAdmin ? (
+              {isAdmin || students.length > 1 ? (
                 students.length > 0 && activeStudent ? (
                   <div className="relative min-w-0 flex-1 max-w-md">
                     <label htmlFor="student-switcher" className="sr-only">
-                      Pilih Profil Siswa
+                      {isAdmin ? 'Pilih Profil Siswa' : 'Pilih Mapel / Program Belajar'}
                     </label>
                     <div className="relative flex items-center">
                       <select
